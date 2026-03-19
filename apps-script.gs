@@ -78,7 +78,8 @@ function handleFetchAll(userId) {
   return buildResponse({
     success: true,
     jobs:    jobs,
-    profile: studentData
+    profile: studentData,
+    raw:     { applications: appsData }
   });
 }
 
@@ -100,7 +101,8 @@ function handleFetchAndSave(userId) {
     profile:        studentData,
     newJobsSaved:   savedJobs.newCount,
     dupJobsSkipped: savedJobs.dupCount,
-    profileSaved:   savedProfile
+    profileSaved:   savedProfile,
+    raw:            { applications: appsData }
   });
 }
 
@@ -148,13 +150,23 @@ function callAPI(url, body) {
   return JSON.parse(text);
 }
 
+// Flatten all buckets into a deduplicated list by _id.
+// The API returns today's jobs inside week, and week inside month —
+// so naive concatenation would triple-count every job.
 function flattenJobs(appsData) {
   if (Array.isArray(appsData)) return appsData;
-  return [
+  const all = [
     ...(appsData.today || []),
-    ...(appsData.week  || []),
-    ...(appsData.month || [])
+    ...(appsData.thisWeek  || []),
+    ...(appsData.thisMonth || [])
   ];
+  const seen = new Set();
+  return all.filter(j => {
+    const id = j._id || j.jobId;
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 // ══════════════════════════════════════════════════════════════════════

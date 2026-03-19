@@ -99,18 +99,32 @@ export function useStore() {
   const applyData = useCallback((data) => {
     const raw = data.raw?.applications || {}
     setRaw({ today: raw.today || [], week: raw.week || [], month: raw.month || [] })
-    setJobs(data.jobs || [])
+
+    // Deduplicate by _id — the API returns the same record in multiple
+    // buckets (today is also inside week, week is also inside month).
+    // We keep only the first occurrence of each _id.
+    const allJobs = data.jobs || []
+    const seen = new Set()
+    const deduped = allJobs.filter(j => {
+      if (!j._id || seen.has(j._id)) return false
+      seen.add(j._id)
+      return true
+    })
+
+    setJobs(deduped)
     setProfile(data.profile || null)
   }, [])
 
   const loadDemo = useCallback(() => {
-    const now  = new Date().toISOString()
-    const yest = new Date(Date.now() - 86400000).toISOString()
-    const old  = new Date(Date.now() - 86400000 * 10).toISOString()
-    const todayJ = DEMO_DATA.jobs.filter(j => j.created === now  || j.created.startsWith(now.slice(0,10)))
-    const weekJ  = DEMO_DATA.jobs.filter(j => { const d=new Date(j.created); return d >= new Date(Date.now()-7*86400000) })
-    setRaw({ today: DEMO_DATA.jobs.slice(0,3), week: DEMO_DATA.jobs.slice(0,6), month: DEMO_DATA.jobs })
-    setJobs(DEMO_DATA.jobs)
+    // Deduplicate by _id — same logic as applyData
+    const seen = new Set()
+    const deduped = DEMO_DATA.jobs.filter(j => {
+      if (!j._id || seen.has(j._id)) return false
+      seen.add(j._id)
+      return true
+    })
+    setRaw({ today: DEMO_DATA.jobs.slice(0, 3), week: DEMO_DATA.jobs.slice(0, 6), month: DEMO_DATA.jobs })
+    setJobs(deduped)
     setProfile(DEMO_DATA.profile)
   }, [])
 
@@ -137,18 +151,41 @@ export async function callScript(scriptUrl, payload) {
 }
 
 // ── DUPLICATE LOGIC ──
+// A group is only a real duplicate when:
+//   - 2+ records share the same jobId (or company+title)
+//   - AND those records have DIFFERENT _id values
+//   - AND those records have DIFFERENT created timestamps
+//   (same _id or same timestamp = same record appearing in multiple API buckets, not a real dup)
 export function getDups(jobs) {
   const byId = {}, byT = {}
+
   jobs.forEach(j => {
     const k1 = String(j.jobId || '').trim()
     if (k1) (byId[k1] = byId[k1] || []).push(j)
+
     const k2 = (j.company || '').trim().toLowerCase() + '||' + (j.title || '').trim().toLowerCase()
     if (j.company || j.title) (byT[k2] = byT[k2] || []).push(j)
   })
-  const dId = Object.fromEntries(Object.entries(byId).filter(([, v]) => v.length > 1))
-  const dT  = Object.fromEntries(Object.entries(byT).filter(([, v]) => v.length > 1))
-  const sId = new Set(jobs.filter(j => dId[String(j.jobId || '').trim()]).map(j => j._id))
-  const sT  = new Set(jobs.filter(j => dT[(j.company || '').trim().toLowerCase() + '||' + (j.title || '').trim().toLowerCase()]).map(j => j._id))
+
+  // Filter: keep only groups where records have distinct _id AND distinct created timestamps
+  function isRealDupGroup(records) {
+    if (records.length < 2) return false
+    const uniqueIds  = new Set(records.map(r => r._id))
+    const uniqueTimes = new Set(records.map(r => r.created))
+    // Real dup: multiple distinct _ids AND at least one different timestamp
+    return uniqueIds.size > 1 && uniqueTimes.size > 1
+  }
+
+  const dId = Object.fromEntries(Object.entries(byId).filter(([, v]) => isRealDupGroup(v)))
+  const dT  = Object.fromEntries(Object.entries(byT).filter(([, v]) => isRealDupGroup(v)))
+
+  const sId = new Set(
+    jobs.filter(j => dId[String(j.jobId || '').trim()]).map(j => j._id)
+  )
+  const sT = new Set(
+    jobs.filter(j => dT[(j.company || '').trim().toLowerCase() + '||' + (j.title || '').trim().toLowerCase()]).map(j => j._id)
+  )
+
   return { dId, dT, sId, sT }
 }
 
