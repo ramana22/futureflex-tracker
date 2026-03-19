@@ -9,38 +9,51 @@ const NAV = [
   { id: 'settings',     label: 'Settings',        icon: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="10" cy="10" r="2.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/></svg>, sep: true },
 ]
 
-export default function Sidebar({ page, setPage, dupCount, syncState, syncLabel }) {
+export default function Sidebar({ page, setPage, dupCount, syncState, syncLabel, mobileOpen, onClose }) {
+  function handleNav(id) {
+    setPage(id)
+    if (onClose) onClose()
+  }
+
   return (
-    <aside className="sidebar">
-      <div className="sidebar-logo">
-        <div className="logo-mark">Future<em>Flux</em></div>
-        <div className="logo-sub">Job Tracker</div>
-      </div>
+    <>
+      {/* Overlay for mobile drawer */}
+      <div
+        className={`drawer-overlay${mobileOpen ? ' open' : ''}`}
+        onClick={onClose}
+      />
 
-      <nav className="nav-list">
-        {NAV.map(n => (
-          <React.Fragment key={n.id}>
-            {n.sep && <div className="nav-label" style={{ marginTop: 8 }}>Account</div>}
-            <button
-              className={`nav-item${page === n.id ? ' active' : ''}`}
-              onClick={() => setPage(n.id)}
-            >
-              {n.icon}
-              {n.label}
-              {n.badge && dupCount > 0 && (
-                <span className="nav-badge">{dupCount}</span>
-              )}
-            </button>
-          </React.Fragment>
-        ))}
-      </nav>
-
-      <div className="sidebar-footer">
-        <div className="sync-status">
-          <div className={`sync-dot ${syncState}`} />
-          <span>{syncLabel}</span>
+      <aside className={`sidebar${mobileOpen ? ' mobile-open' : ''}`}>
+        <div className="sidebar-logo">
+          <div className="logo-mark">Future<em>Flux</em></div>
+          <div className="logo-sub">Job Tracker</div>
         </div>
-      </div>
-    </aside>
+
+        <nav className="nav-list">
+          {NAV.map(n => (
+            <React.Fragment key={n.id}>
+              {n.sep && <div className="nav-label" style={{ marginTop: 8 }}>Account</div>}
+              <button
+                className={`nav-item${page === n.id ? ' active' : ''}`}
+                onClick={() => handleNav(n.id)}
+              >
+                {n.icon}
+                <span>{n.label}</span>
+                {n.badge && dupCount > 0 && (
+                  <span className="nav-badge">{dupCount}</span>
+                )}
+              </button>
+            </React.Fragment>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="sync-status">
+            <div className={`sync-dot ${syncState}`} />
+            <span>{syncLabel}</span>
+          </div>
+        </div>
+      </aside>
+    </>
   )
 }
